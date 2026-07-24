@@ -252,6 +252,7 @@ function rowToMariage(row) {
     actions: (row.actions || []).map(a => typeof a === "string" ? { id: `${Math.random()}`, text: a, done: false } : a),
     planning: row.planning || {}, ambiance: row.ambiance && Object.keys(row.ambiance).length ? row.ambiance : emptyAmbiance(),
     finances: row.finances || { montantTotal: "", dateEcheance: "", paiements: [] },
+    prestataires: row.prestataires || { traiteurNom: "", traiteurTelephone: "", photographeNom: "", photographeTelephone: "", autre: "" },
   };
 }
 function mariageToRow(m) {
@@ -262,7 +263,7 @@ function mariageToRow(m) {
     status_label: m.statusLabel, status_sub: m.statusSub,
     adresse_postale: m.adressePostale, email_mariee: m.emailMariee, email_marie: m.emailMarie,
     telephone: m.telephone, moyenne_age: String(m.moyenneAge),
-    actions: m.actions, planning: m.planning, ambiance: m.ambiance, finances: m.finances,
+    actions: m.actions, planning: m.planning, ambiance: m.ambiance, finances: m.finances, prestataires: m.prestataires,
   };
 }
 
@@ -295,6 +296,21 @@ async function adminLogout() {
   document.getElementById("content").innerHTML = "";
   renderAdminGate();
 }
+
+/* ---------- Déconnexion automatique après inactivité ---------- */
+const INACTIVITY_LIMIT_MS = 60 * 60 * 1000; // 1 heure
+let inactivityTimer = null;
+function resetInactivityTimer() {
+  clearTimeout(inactivityTimer);
+  inactivityTimer = setTimeout(() => {
+    if (adminAuthenticated) adminLogout();
+  }, INACTIVITY_LIMIT_MS);
+}
+["click", "keydown", "mousemove", "scroll", "touchstart"].forEach(evt => {
+  document.addEventListener(evt, resetInactivityTimer, { passive: true });
+});
+resetInactivityTimer();
+
 
 async function attemptAdminLogin() {
   const id = document.getElementById("admin-login-id").value.trim();
@@ -396,6 +412,7 @@ function ensureExtendedFields(m) {
   if (!m.planning) m.planning = {};
   if (m.planning.planningAutre === undefined) m.planning.planningAutre = "";
   if (!m.finances) m.finances = { montantTotal: "", dateEcheance: "", paiements: [] };
+  if (!m.prestataires) m.prestataires = { traiteurNom: "", traiteurTelephone: "", photographeNom: "", photographeTelephone: "", autre: "" };
   if (!m.actions) m.actions = [];
   m.actions = m.actions.map(a => typeof a === "string" ? { id: `${Date.now()}-${Math.random().toString(36).slice(2,6)}`, text: a, done: false } : a);
   PREP_STEPS.forEach(s => {
@@ -799,7 +816,40 @@ function renderDetailInformations(m) {
         <button class="btn-new" onclick="saveInfo()">Enregistrer</button>
       </div>
     </div>
+    <div class="panel-card" style="margin-top:18px;">
+      <div class="panel-head-row"><div class="panel-title" style="margin:0;">Prestataires</div><span class="panel-tag">Modifiable par vous et les mariés</span></div>
+      <div class="two-col">
+        <div><label class="f-label">Traiteur — nom</label>
+          <input type="text" value="${m.prestataires.traiteurNom}" oninput="updatePrestataireField('traiteurNom', this.value)"></div>
+        <div><label class="f-label">Traiteur — téléphone</label>
+          <input type="text" value="${m.prestataires.traiteurTelephone}" oninput="updatePrestataireField('traiteurTelephone', this.value)"></div>
+      </div>
+      <div class="two-col">
+        <div><label class="f-label">Photographe — nom</label>
+          <input type="text" value="${m.prestataires.photographeNom}" oninput="updatePrestataireField('photographeNom', this.value)"></div>
+        <div><label class="f-label">Photographe — téléphone</label>
+          <input type="text" value="${m.prestataires.photographeTelephone}" oninput="updatePrestataireField('photographeTelephone', this.value)"></div>
+      </div>
+      <label class="f-label">Autre prestataire</label>
+      <textarea placeholder="Nom, contact, rôle..." oninput="updatePrestataireField('autre', this.value)">${m.prestataires.autre}</textarea>
+      <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;">
+        <span class="status-sub" id="prestataires-save-status"></span>
+        <button class="btn-new" onclick="savePrestataires()">Enregistrer</button>
+      </div>
+    </div>
   `;
+}
+function updatePrestataireField(field, value) {
+  const m = mariages.find(x => x.id === selectedMariageId);
+  if (!m) return;
+  m.prestataires[field] = value;
+  const status = document.getElementById("prestataires-save-status");
+  if (status) status.textContent = "Modifications non enregistrées…";
+}
+async function savePrestataires() {
+  await saveMariages();
+  const status = document.getElementById("prestataires-save-status");
+  if (status) status.textContent = "Enregistré ✓";
 }
 
 async function toggleTask(taskId) {
