@@ -231,15 +231,10 @@ const SUPABASE_ANON_KEY = "sb_publishable_UD2alWWO0RxTq69BdlPv1w_0uQVtw8v";
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const DOCS_BUCKET = "documents";
 
-async function hashPassword(password) {
-  const enc = new TextEncoder().encode(password);
-  const buf = await crypto.subtle.digest("SHA-256", enc);
-  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
-}
 
 function rowToMariage(row) {
   return {
-    id: row.id, identifiant: row.identifiant, motDePasseHash: row.mot_de_passe_hash,
+    id: row.id, identifiant: row.identifiant, motDePasseHash: row.mot_de_passe_hash, userId: row.user_id,
     nomMariee: row.nom_mariee, nomMarie: row.nom_marie, date: row.date, lieu: row.lieu || "",
     invites: row.invites || "", pack: row.pack || "", score: row.score || 0,
     status: row.status || "warn", statusLabel: row.status_label || "", statusSub: row.status_sub || "",
@@ -262,8 +257,6 @@ function mariageToRow(m) {
   };
 }
 
-const ADMIN_ID = "info@dj-animation-alsace.fr";
-const ADMIN_PASSWORD = "Djlof2010";
 let adminAuthenticated = false;
 
 function renderAdminGate() {
@@ -284,7 +277,8 @@ function renderAdminGate() {
   `;
 }
 
-function adminLogout() {
+async function adminLogout() {
+  await sb.auth.signOut();
   adminAuthenticated = false;
   view = "dashboard";
   document.getElementById("sidebar").innerHTML = "";
@@ -297,7 +291,9 @@ async function attemptAdminLogin() {
   const id = document.getElementById("admin-login-id").value.trim();
   const pw = document.getElementById("admin-login-password").value;
   const errEl = document.getElementById("admin-login-error");
-  if (id === ADMIN_ID && pw === ADMIN_PASSWORD) {
+  errEl.style.display = "none";
+  const { error } = await sb.auth.signInWithPassword({ email: id, password: pw });
+  if (!error) {
     adminAuthenticated = true;
     document.getElementById("admin-gate-root").innerHTML = "";
     await loadMariages();
@@ -305,6 +301,17 @@ async function attemptAdminLogin() {
   } else {
     errEl.textContent = "Identifiant ou mot de passe incorrect.";
     errEl.style.display = "block";
+  }
+}
+
+async function tryRestoreAdminSession() {
+  const { data } = await sb.auth.getSession();
+  if (data.session) {
+    adminAuthenticated = true;
+    await loadMariages();
+    renderAll();
+  } else {
+    renderAdminGate();
   }
 }
 
@@ -1360,7 +1367,7 @@ function onParamMariageChange() {
   if (!m) return;
   document.getElementById("pa-identifiant").value = m.identifiant || "";
   document.getElementById("pa-motdepasse").value = "";
-  document.getElementById("pa-motdepasse").placeholder = m.motDePasseHash ? "Laisser vide pour ne pas changer" : "Choisissez un mot de passe";
+  document.getElementById("pa-motdepasse").placeholder = m.userId ? "Laisser vide pour ne pas changer" : "Choisissez un mot de passe";
   document.getElementById("pa-email").value = m.emailMariee || m.emailMarie || "";
 }
 
@@ -1375,17 +1382,21 @@ async function createAccessAndSendEmail() {
     if (status) status.textContent = "Merci de remplir au moins l'identifiant et l'email.";
     return;
   }
-  if (!motDePasse && !m.motDePasseHash) {
+  if (!motDePasse && !m.userId) {
     if (status) status.textContent = "Merci de choisir un mot de passe pour ce premier accès.";
     return;
   }
-  m.identifiant = identifiant;
-  if (motDePasse) m.motDePasseHash = await hashPassword(motDePasse);
-  const err = await saveMariages();
-  if (err) {
-    if (status) status.textContent = "Erreur d'enregistrement : " + err;
+
+  if (status) status.textContent = "Création de l'accès…";
+  const { data, error } = await sb.functions.invoke("create-couple-account", {
+    body: { mariageId: m.id, identifiant, password: motDePasse || undefined },
+  });
+  if (error || (data && data.error)) {
+    if (status) status.textContent = "Erreur : " + (data?.error || error.message);
     return;
   }
+  m.identifiant = identifiant;
+  m.userId = data.userId;
 
   const APP_URL = "https://experience.dj-animation-alsace.fr";
   const subject = encodeURIComponent("Votre accès à votre espace FL EXPERIENCE");
@@ -1398,7 +1409,7 @@ async function createAccessAndSendEmail() {
     `Vous pourrez y renseigner toutes les informations de votre mariage.\n\nÀ bientôt,\nFL ANIMATION`
   );
   window.location.href = `mailto:${email}?subject=${subject}&body=${body}`;
-  if (status) status.textContent = "Accès enregistré. Votre client mail va s'ouvrir pour l'envoyer.";
+  if (status) status.textContent = "Accès créé. Votre client mail va s'ouvrir pour l'envoyer.";
 }
 
 
@@ -1626,7 +1637,7 @@ function renderAll() {
   }
 }
 
-renderAdminGate();
+tryRestoreAdminSession();
 </script>
 </body>
 </html>
