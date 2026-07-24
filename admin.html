@@ -854,7 +854,6 @@ function updatePlanningField(field, value) {
   m.planning[field] = value;
   const status = document.getElementById("planning-save-status");
   if (status) status.textContent = "Modifications non enregistrées…";
-  renderDetail();
 }
 async function savePlanning() {
   await saveMariages();
