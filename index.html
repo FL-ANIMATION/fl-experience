@@ -235,6 +235,7 @@ async function submitSuggestion() {
 function rowToRecord(row) {
   const ambiance = row.ambiance && Object.keys(row.ambiance).length ? row.ambiance : {};
   const planning = row.planning || {};
+  const prestataires = row.prestataires || {};
   return {
     nomMariee: row.nom_mariee || "", nomMarie: row.nom_marie || "",
     adressePostale: row.adresse_postale || "", emailMariee: row.email_mariee || "", emailMarie: row.email_marie || "",
@@ -248,6 +249,11 @@ function rowToRecord(row) {
     heureArriveeVinHonneur: planning.heureArriveeVinHonneur || "", heureEntreeSalle: planning.heureEntreeSalle || "",
     heurePremiereDanse: planning.heurePremiereDanse || "", heureDessert: planning.heureDessert || "", planningAutre: planning.planningAutre || "",
     finances: row.finances || { montantTotal: "", dateEcheance: "", paiements: [] },
+    prestataires: {
+      traiteurNom: prestataires.traiteurNom || "", traiteurTelephone: prestataires.traiteurTelephone || "",
+      photographeNom: prestataires.photographeNom || "", photographeTelephone: prestataires.photographeTelephone || "",
+      autre: prestataires.autre || "",
+    },
   };
 }
 
@@ -304,8 +310,10 @@ function recordToUpdate() {
       heureArriveeVinHonneur: record.heureArriveeVinHonneur, heureEntreeSalle: record.heureEntreeSalle,
       heurePremiereDanse: record.heurePremiereDanse, heureDessert: record.heureDessert, planningAutre: record.planningAutre,
     },
+    prestataires: record.prestataires,
   };
 }
+function updatePrestataireField(field, value) { record.prestataires[field] = value; markDirty(); }
 function markDirty() {
   const status = document.getElementById(`save-status-${activeTab}`);
   if (status) status.textContent = "Modifications non enregistrées…";
@@ -542,6 +550,21 @@ async function logout() {
   session = null; record = null; activeTab = "informations";
   render();
 }
+
+/* ---------- Déconnexion automatique après inactivité ---------- */
+const INACTIVITY_LIMIT_MS = 60 * 60 * 1000; // 1 heure
+let inactivityTimer = null;
+function resetInactivityTimer() {
+  clearTimeout(inactivityTimer);
+  inactivityTimer = setTimeout(() => {
+    if (session) logout();
+  }, INACTIVITY_LIMIT_MS);
+}
+["click", "keydown", "mousemove", "scroll", "touchstart"].forEach(evt => {
+  document.addEventListener(evt, resetInactivityTimer, { passive: true });
+});
+resetInactivityTimer();
+
 function setTab(tab) {
   activeTab = tab;
   render();
@@ -621,28 +644,34 @@ function renderInformations() {
     <div class="panel-card">
       <div class="panel-eyebrow">Le mariage</div>
       <h2 class="panel-title">Le jour J</h2>
-      <label class="f-label">Nom du lieu</label>
-      <input type="text" value="${record.lieuMariageNom}" oninput="updateField('lieuMariageNom', this.value)">
-      <label class="f-label">Adresse du lieu</label>
-      <input type="text" value="${record.lieuMariageAdresse}" oninput="updateField('lieuMariageAdresse', this.value)">
+      <label class="f-label">Lieu du mariage</label>
+      <input type="text" value="${record.lieu}" oninput="updateField('lieu', this.value)">
       <div class="two-col">
         <div><label class="f-label">Nombre de personnes</label>
-          <input type="number" value="${record.nombrePersonnes}" oninput="updateField('nombrePersonnes', this.value)"></div>
+          <input type="number" value="${record.invites}" oninput="updateField('invites', this.value)"></div>
         <div><label class="f-label">Moyenne d'âge</label>
           <input type="number" value="${record.moyenneAge}" oninput="updateField('moyenneAge', this.value)"></div>
       </div>
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-eyebrow">Prestataires</div>
+      <h2 class="panel-title">Vos autres prestataires</h2>
+      <p class="panel-desc">Pour que votre DJ puisse les contacter si besoin le jour J.</p>
       <div class="two-col">
-        <div><label class="f-label">Heure de début</label>
-          <input type="time" value="${record.heureDebut}" oninput="updateField('heureDebut', this.value)"></div>
-        <div><label class="f-label">Heure de fin</label>
-          <input type="time" value="${record.heureFin}" oninput="updateField('heureFin', this.value)"></div>
+        <div><label class="f-label">Traiteur — nom</label>
+          <input type="text" value="${record.prestataires.traiteurNom}" oninput="updatePrestataireField('traiteurNom', this.value)"></div>
+        <div><label class="f-label">Traiteur — téléphone</label>
+          <input type="tel" value="${record.prestataires.traiteurTelephone}" oninput="updatePrestataireField('traiteurTelephone', this.value)"></div>
       </div>
-      <label class="f-label">Lieu</label>
-      <select onchange="updateField('lieu', this.value)">
-        <option value="intérieur" ${record.lieu==='intérieur'?'selected':''}>Intérieur</option>
-        <option value="extérieur" ${record.lieu==='extérieur'?'selected':''}>Extérieur</option>
-        <option value="mixte" ${record.lieu==='mixte'?'selected':''}>Mixte</option>
-      </select>
+      <div class="two-col">
+        <div><label class="f-label">Photographe — nom</label>
+          <input type="text" value="${record.prestataires.photographeNom}" oninput="updatePrestataireField('photographeNom', this.value)"></div>
+        <div><label class="f-label">Photographe — téléphone</label>
+          <input type="tel" value="${record.prestataires.photographeTelephone}" oninput="updatePrestataireField('photographeTelephone', this.value)"></div>
+      </div>
+      <label class="f-label">Autre prestataire</label>
+      <textarea placeholder="Nom, contact, rôle..." oninput="updatePrestataireField('autre', this.value)">${record.prestataires.autre}</textarea>
     </div>
     ${saveBarHtml('informations', 'Informations')}
   `;
