@@ -178,7 +178,9 @@ const LOGO_DATA_URI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAlgAAAGWCAY
 const STYLE_TAGS = ["80s","90s","2000s","disco","funk","variété française","pop","dance","Ballermann","Après-ski","marches","valse"];
 const SUPABASE_URL = "https://czkxuyfuaoantqmlcrcm.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_UD2alWWO0RxTq69BdlPv1w_0uQVtw8v";
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: { storageKey: "sb-fl-experience-couple-auth" },
+});
 const DOCS_BUCKET = "documents";
 
 let suggestionOpen = false;
