@@ -214,11 +214,6 @@ async function submitSuggestion() {
 }
 
 
-async function hashPassword(password) {
-  const enc = new TextEncoder().encode(password);
-  const buf = await crypto.subtle.digest("SHA-256", enc);
-  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
-}
 
 function rowToRecord(row) {
   const ambiance = row.ambiance && Object.keys(row.ambiance).length ? row.ambiance : {};
@@ -322,15 +317,17 @@ async function login() {
     return;
   }
 
-  const row = await loadRecordRow(id);
-  if (!row) {
-    errEl.textContent = "Aucun accès trouvé pour cet identifiant. Contactez votre DJ pour obtenir vos identifiants.";
+  const syntheticEmail = `${id}@fl-experience.internal`;
+  const { error: authError } = await sb.auth.signInWithPassword({ email: syntheticEmail, password });
+  if (authError) {
+    errEl.textContent = "Identifiant ou mot de passe incorrect.";
     errEl.style.display = "block";
     return;
   }
-  const hash = await hashPassword(password);
-  if (!row.mot_de_passe_hash || hash !== row.mot_de_passe_hash) {
-    errEl.textContent = "Identifiant ou mot de passe incorrect.";
+
+  const row = await loadRecordRow(id);
+  if (!row) {
+    errEl.textContent = "Connexion réussie mais aucune fiche mariage trouvée. Contactez votre DJ.";
     errEl.style.display = "block";
     return;
   }
@@ -523,7 +520,8 @@ function showWelcomeThenDashboard() {
   `;
   setTimeout(() => { render(); }, 5600);
 }
-function logout() {
+async function logout() {
+  await sb.auth.signOut();
   session = null; record = null; activeTab = "informations";
   render();
 }
@@ -752,7 +750,21 @@ function render() {
   renderSuggestionWidget();
 }
 
-render();
+async function tryRestoreSession() {
+  const { data } = await sb.auth.getSession();
+  if (data.session && data.session.user.email) {
+    const id = data.session.user.email.replace("@fl-experience.internal", "");
+    const row = await loadRecordRow(id);
+    if (row) {
+      record = rowToRecord(row);
+      session = { id };
+      documents = await loadDocuments(id);
+    }
+  }
+  render();
+}
+
+tryRestoreSession();
 </script>
 </body>
 </html>
