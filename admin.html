@@ -921,6 +921,7 @@ async function saveFinances() {
   await saveMariages();
   const status = document.getElementById("finances-save-status");
   if (status) status.textContent = "Enregistré ✓";
+  renderDetail();
 }
 function renderDetailFinances(m) {
   const solde = financeSolde(m);
